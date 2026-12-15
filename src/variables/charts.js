@@ -1,7 +1,7 @@
 // ##############################
 // // // javascript library for creating charts
 // #############################
-var Chartist = require("chartist");
+import * as Chartist from "chartist";
 
 // ##############################
 // // // variables used to create animation on charts
@@ -183,7 +183,7 @@ const completedTasksChart = {
   }
 };
 
-module.exports = {
+export {
   dailySalesChart,
   emailsSubscriptionChart,
   completedTasksChart

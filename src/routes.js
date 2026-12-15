@@ -1,14 +1,14 @@
 //Importar Archivos necesarios de material-ui
-import Dashboard from "@material-ui/icons/Dashboard";
-import Person from "@material-ui/icons/Person";
-import CameraAlt from "@material-ui/icons/CameraAlt";
-import LocationOn from "@material-ui/icons/LocationOn";
-import Notifications from "@material-ui/icons/Notifications";
-import PresentToAll from "@material-ui/icons/PresentToAll";
-import GetApp from "@material-ui/icons/GetApp";
-import Share from "@material-ui/icons/Share";
-import Equalizer from "@material-ui/icons/Equalizer"
-import PowerSettingsNewOutlinedIcon from '@material-ui/icons/PowerSettingsNewOutlined';
+import Dashboard from "@mui/icons-material/Dashboard";
+import Person from "@mui/icons-material/Person";
+import CameraAlt from "@mui/icons-material/CameraAlt";
+import LocationOn from "@mui/icons-material/LocationOn";
+import Notifications from "@mui/icons-material/Notifications";
+import PresentToAll from "@mui/icons-material/PresentToAll";
+import GetApp from "@mui/icons-material/GetApp";
+import Share from "@mui/icons-material/Share";
+import Equalizer from "@mui/icons-material/Equalizer"
+import PowerSettingsNewOutlinedIcon from '@mui/icons-material/PowerSettingsNewOutlined';
 //Importar componentes necesarios
 import DashboardPage from "views/Dashboard.js";
 import UserProfile from "views/UserProfile.js";
@@ -115,7 +115,7 @@ export const dashboardRoutes = [
 export const dashboardRoutes2 = [
   {
     //Conection!
-    path: "/conection",
+    path: "conection",
     name: "Por favor inicia sesión desde la página principal: www.daikiry.cl",
     icon: Notifications,
     component: InicioSesion,
@@ -124,16 +124,26 @@ export const dashboardRoutes2 = [
 //SubRutas, acceso por componentes
   export const dashboardRoutes3 = [
     {
-      //Camara Seleccionada
       path: "/camara/:id",
-      name: "hola",
+      name: "Cámara",
       component: MostrarCamara,
       layout: "/admin"
     },
     {
-      //Camara Seleccionada
-      path: "/camaracompartir",
-      name: "hola",
+      path: "/camara/compartida/:id",
+      name: "Cámara compartida",
+      component: MostrarCamara,
+      layout: "/admin"
+    },
+    {
+      path: "/compartir/:id",
+      name: "Compartir",
+      component: Compartir,
+      layout: "/admin"
+    },
+    {
+      path: "/compartir/:id/qr",
+      name: "QR",
       component: shareQrCode,
       layout: "/admin"
     }

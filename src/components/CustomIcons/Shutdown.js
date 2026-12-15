@@ -1,3 +1,3 @@
 import React from 'react';
-import PowerSettingsNewOutlinedIcon from '@material-ui/icons/PowerSettingsNewOutlined';
+import PowerSettingsNewOutlinedIcon from '@mui/icons-material/PowerSettingsNewOutlined';
 export default function Power(props) {return(<PowerSettingsNewOutlinedIcon/>)}

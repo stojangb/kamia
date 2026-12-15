@@ -1,56 +1,52 @@
 //Se importan los Archivos necesarios
 import React from "react";
-import { Switch, Route, Redirect } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import PerfectScrollbar from "perfect-scrollbar";
 import "perfect-scrollbar/css/perfect-scrollbar.css";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles } from "@mui/styles";
 import Navbar from "components/Navbars/Navbar.js";
 import Sidebar from "components/Sidebar/Sidebar.js";
 import { dashboardRoutes, dashboardRoutes2, dashboardRoutes3 } from "routes.js";
 import styles from "assets/jss/material-dashboard-react/layouts/adminStyle.js";
 import bgImage from "assets/img/sidebar-1.jpg";
 import logo from "assets/img/reactlogo.png";
-import 'firebase/auth';
-import {  useUser } from 'reactfire';
+import {  useUser, useFirestore } from 'reactfire';
+import { doc, setDoc, getDocs, deleteDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { registrarEmailUsuario, docPerfil } from 'utils/datos.js';
 
 let ps;
 const switchRoutes = (
-
-  <Switch>
-
+  <Routes>
     {dashboardRoutes.map((prop, key) => {
       if (prop.layout === "/admin") {
         return (
           <Route
-            path={prop.layout + prop.path}
-            component={prop.component}
+            path={prop.path.replace(/^\//, "")}
+            element={<prop.component />}
             key={key}
           />
         );
       }
       return null;
     })}
-
-
     {dashboardRoutes3.map((prop, key) => {
       if (prop.layout === "/admin") {
         return (
           <Route
-            path={prop.layout + prop.path} 
-            exact
-            strict
-            component={prop.component}
+            path={prop.path.replace(/^\//, "")}
+            element={<prop.component />}
             key={key}
           />
         );
       }
       return null;
     })}
-  </Switch>
+  </Routes>
 );
 const useStyles = makeStyles(styles);
 export default function Admin({ ...rest }) {
       const user = useUser();
+      const db = useFirestore();
   // Estilos
   const classes = useStyles();
   const mainPanel = React.createRef();
@@ -61,6 +57,36 @@ export default function Admin({ ...rest }) {
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
   };
+
+  React.useEffect(() => {
+    if (!user?.uid) return;
+    const clave = `kamia_migrado_v1_${user.uid}`;
+    if (localStorage.getItem(clave)) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        await registrarEmailUsuario(db, user);
+        const vieja = collection(db, "users", user.uid, "informacionPersonal");
+        const snap = await getDocs(vieja);
+        if (!snap.empty) {
+          const primero = snap.docs[0].data();
+          await setDoc(
+            docPerfil(db, user.uid),
+            { ...primero, migradoDe: "informacionPersonal", actualizadoEn: serverTimestamp() },
+            { merge: true }
+          );
+          await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+        }
+        if (!cancelado) localStorage.setItem(clave, "1");
+      } catch {
+        // la migración se reintentará en la próxima sesión
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [db, user?.uid, user]);
+
   const getRoute = () => {
     return window.location.pathname !== "/admin/maps";
   };
@@ -89,7 +115,7 @@ export default function Admin({ ...rest }) {
   }, [mainPanel]);
   return (
     <div className={classes.wrapper}>
-        {!user && <Redirect from="/admin" to="/user/conection" />}
+        {!user && <Navigate to="/user/conection" replace />}
       <Sidebar
         routes={dashboardRoutes}
         logoText={"KamIA"}

@@ -1,32 +1,30 @@
 //Se importan los Archivos necesarios
 import React from "react";
-import { Switch, Route, Redirect } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 import PerfectScrollbar from "perfect-scrollbar";
 import "perfect-scrollbar/css/perfect-scrollbar.css";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles } from "@mui/styles";
 import {dashboardRoutes2 } from "routes.js";
 import styles from "assets/jss/material-dashboard-react/layouts/userStyle.js";
-import 'firebase/auth';
 import {  useUser } from 'reactfire';
 
 let ps;
 const switchRoutes = (
-
-  <Switch>
-    
-{dashboardRoutes2.map((prop, key) => {
+  <Routes>
+    {dashboardRoutes2.map((prop, key) => {
       if (prop.layout === "/user") {
         return (
           <Route
-            path={prop.layout}
-            component={prop.component}
+            path={prop.path}
+            element={<prop.component />}
             key={key}
           />
         );
       }
       return null;
     })}
-  </Switch>
+    <Route path="*" element={<div>USER LAYOUT OK</div>} />
+  </Routes>
 );
 const useStyles = makeStyles(styles);
 export default function Admin({ ...rest }) {

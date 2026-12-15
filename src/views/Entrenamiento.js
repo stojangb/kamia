@@ -1,96 +1,152 @@
-import React, { useState, useRef, useReducer } from "react";
-import * as mobilenet from "@tensorflow-models/mobilenet";
+import React, { useRef, useState } from "react";
+import * as cocoSsd from "@tensorflow-models/coco-ssd";
+import "@tensorflow/tfjs";
+import { makeStyles } from "@mui/styles";
+import Card from "components/Card/Card.js";
+import CardHeader from "components/Card/CardHeader.js";
+import CardBody from "components/Card/CardBody.js";
+import Button from "components/CustomButtons/Button.js";
+import CircularProgress from "@mui/material/CircularProgress";
+import Alert from "@mui/material/Alert";
+import Table from "components/Table/Table.js";
 
-const machine = {
-  initial: "initial",
-  states: {
-    initial: { on: { next: "loadingModel" } },
-    loadingModel: { on: { next: "modelReady" } },
-    modelReady: { on: { next: "imageReady" } },
-    imageReady: { on: { next: "identifying" }, showImage: true },
-    identifying: { on: { next: "complete" } },
-    complete: { on: { next: "modelReady" }, showImage: true, showResults: true }
-  }
+const styles = {
+  cardCategoryWhite: {
+    color: "rgba(255,255,255,.62)",
+    margin: "0",
+    fontSize: "14px",
+  },
+  cardTitleWhite: {
+    color: "#FFFFFF",
+    marginTop: "0px",
+    minHeight: "auto",
+    fontWeight: "300",
+    fontFamily: "'Roboto', 'Helvetica', 'Arial', sans-serif",
+    marginBottom: "3px",
+    textDecoration: "none",
+  },
+  preview: {
+    maxWidth: "100%",
+    maxHeight: 420,
+    marginTop: 12,
+    border: "1px solid #eee",
+    borderRadius: 8,
+  },
+  acciones: {
+    display: "flex",
+    gap: 12,
+    marginTop: 12,
+  },
 };
 
-function App() {
-  const [results, setResults] = useState([]);
+const useStyles = makeStyles(styles);
+
+export default function Entrenamiento() {
+  const classes = useStyles();
+  const [modelo, setModelo] = useState(null);
+  const [cargandoModelo, setCargandoModelo] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const [cargandoDeteccion, setCargandoDeteccion] = useState(false);
+  const [error, setError] = useState(null);
   const [imageURL, setImageURL] = useState(null);
-  const [model, setModel] = useState(null);
   const imageRef = useRef();
   const inputRef = useRef();
 
-  const reducer = (state, event) =>
-    machine.states[state].on[event] || machine.initial;
-
-  const [appState, dispatch] = useReducer(reducer, machine.initial);
-  const next = () => dispatch("next");
-
-  const loadModel = async () => {
-    next();
-    const model = await mobilenet.load();
-    setModel(model);
-    next();
-  };
-
-  const identify = async () => {
-    next();
-    const results = await model.classify(imageRef.current);
-    setResults(results);
-    next();
-  };
-
-  const reset = async () => {
-    setResults([]);
-    next();
-  };
-
-  const upload = () => inputRef.current.click();
-
-  const handleUpload = event => {
-    const { files } = event.target;
-    if (files.length > 0) {
-      const url = URL.createObjectURL(event.target.files[0]);
-      setImageURL(url);
-      next();
+  async function cargarModelo() {
+    setCargandoModelo(true);
+    setError(null);
+    try {
+      const m = await cocoSsd.load();
+      setModelo(m);
+    } catch (err) {
+      setError(err.message || "No se pudo cargar el modelo");
+    } finally {
+      setCargandoModelo(false);
     }
-  };
+  }
 
-  const actionButton = {
-    initial: { action: loadModel, text: "Load Model" },
-    loadingModel: { text: "Loading Model..." },
-    modelReady: { action: upload, text: "Upload Image" },
-    imageReady: { action: identify, text: "Identify Breed" },
-    identifying: { text: "Identifying..." },
-    complete: { action: reset, text: "Reset" }
-  };
+  function subir() {
+    inputRef.current?.click();
+  }
 
-  const { showImage, showResults } = machine.states[appState];
+  function handleUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageURL(URL.createObjectURL(file));
+    setResultado(null);
+  }
+
+  async function detectar() {
+    if (!modelo || !imageRef.current) return;
+    setCargandoDeteccion(true);
+    setError(null);
+    try {
+      const preds = await modelo.detect(imageRef.current);
+      setResultado(preds);
+    } catch (err) {
+      setError(err.message || "Fallo al detectar");
+    } finally {
+      setCargandoDeteccion(false);
+    }
+  }
+
+  const filas = (resultado || []).map((p) => [
+    p.class,
+    `${(p.score * 100).toFixed(1)}%`,
+    `[${p.bbox.map((n) => Math.round(n)).join(", ")}]`,
+  ]);
 
   return (
     <div>
-      {showImage && <img src={imageURL} alt="upload-preview" ref={imageRef} />}
-      <input
-        type="file"
-        accept="image/*"
-        capture="camera"
-        onChange={handleUpload}
-        ref={inputRef}
-      />
-      {showResults && (
-        <ul>
-          {results.map(({ className, probability }) => (
-            <li key={className}>{`${className}: %${(probability * 100).toFixed(
-              2
-            )}`}</li>
-          ))}
-        </ul>
-      )}
-      <button onClick={actionButton[appState].action || (() => {})}>
-        {actionButton[appState].text}
-      </button>
+      <Card>
+        <CardHeader color="primary">
+          <h4 className={classes.cardTitleWhite}>Detección de objetos (COCO-SSD)</h4>
+          <p className={classes.cardCategoryWhite}>
+            Prueba el mismo tipo de modelo que usará el pipeline de cámaras. El
+            entrenamiento fino de modelos custom llega con el backend de IA.
+          </p>
+        </CardHeader>
+        <CardBody>
+          {error && <Alert severity="error">{error}</Alert>}
+          <div className={classes.acciones}>
+            <Button color="primary" onClick={cargarModelo} disabled={cargandoModelo || !!modelo}>
+              {cargandoModelo ? (
+                <CircularProgress size={18} color="inherit" />
+              ) : modelo ? (
+                "Modelo cargado"
+              ) : (
+                "Cargar modelo"
+              )}
+            </Button>
+            <Button color="info" onClick={subir} disabled={!modelo}>
+              Subir imagen
+            </Button>
+            <Button color="success" onClick={detectar} disabled={!modelo || !imageURL || cargandoDeteccion}>
+              {cargandoDeteccion ? <CircularProgress size={18} color="inherit" /> : "Detectar objetos"}
+            </Button>
+          </div>
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            ref={inputRef}
+            style={{ display: "none" }}
+            onChange={handleUpload}
+          />
+          {imageURL && (
+            <div>
+              <img src={imageURL} alt="previsualización" ref={imageRef} className={classes.preview} />
+            </div>
+          )}
+          {filas.length > 0 && (
+            <Table
+              tableHeaderColor="success"
+              tableHead={["Clase", "Confianza", "Caja [x,y,w,h]"]}
+              tableData={filas}
+            />
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }
-
-export default App;

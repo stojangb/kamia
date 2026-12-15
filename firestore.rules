@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esDueno(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function esNotificacionDeCamaraCompartida(destinoUid) {
+      return request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.camaraId is string
+        && exists(/databases/$(database)/documents/users/$(destinoUid)/camarasCompartidas/$(request.auth.uid + "_" + request.resource.data.camaraId))
+        && get(/databases/$(database)/documents/users/$(destinoUid)/camarasCompartidas/$(request.auth.uid + "_" + request.resource.data.camaraId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read, update: if esDueno(uid);
+      allow create: if esDueno(uid);
+      allow delete: if esDueno(uid);
+
+      match /{sub=**} {
+        allow read, write: if esDueno(uid);
+      }
+    }
+
+    match /users/{destinoUid}/camarasCompartidas/{docId} {
+      allow read: if esDueno(destinoUid);
+      allow create: if esDueno(destinoUid)
+        || (request.auth != null
+            && request.resource.data.ownerUid == request.auth.uid);
+      allow update, delete: if esDueno(destinoUid)
+        || (request.auth != null && resource.data.ownerUid == request.auth.uid);
+    }
+
+    match /users/{destinoUid}/notificaciones/{docId} {
+      allow read: if esDueno(destinoUid);
+      allow create: if esDueno(destinoUid) || esNotificacionDeCamaraCompartida(destinoUid);
+      allow update, delete: if esDueno(destinoUid);
+    }
+
+    match /emails/{email} {
+      allow get: if request.auth != null;
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && email == request.auth.token.email.lower();
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+  }
+}
