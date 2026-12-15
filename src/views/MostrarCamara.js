@@ -1,115 +1,144 @@
-//Se importan los archivos necesarios
-import React, { useState, useEffect, Component } from "react";
-import Iframe from 'react-iframe'
-//Se importan los modulos de firebase 
-import 'firebase/auth';
-import 'firebase/database';
-import 'firebase/firestore';
-import { useFirebaseApp, useUser } from 'reactfire';
+import React, { useState, useEffect } from "react";
+import { useParams, useLocation, useNavigate } from "react-router-dom";
+import Iframe from "react-iframe";
+import Card from "components/Card/Card.js";
+import CardHeader from "components/Card/CardHeader.js";
+import CardBody from "components/Card/CardBody.js";
+import Button from "components/CustomButtons/Button.js";
+import Alert from "@mui/material/Alert";
+import CircularProgress from "@mui/material/CircularProgress";
+import { useUser, useFirestore } from "reactfire";
+import { doc, getDoc } from "firebase/firestore";
+import { colCamaras, colCompartidas } from "utils/datos.js";
+import { decryptSecret } from "utils/crypto.js";
 
-import * as tf from '@tensorflow/tfjs';
-//Importando modelo TensorFlow
-
-
-import * as mobilenet from '@tensorflow-models/mobilenet';
-
-
-const img = require('../img/daniela.jpg')
-
-
-
- 
-
-
-
-class TensionFlow extends React.Component{
-    async componentDidMount()  { 
-    
-    const model = await mobilenet.load();
-    const predictions = await model.classify(img);
-
-    console.log('Predictions: ');
-console.log(predictions);
-  }
-  
-  componentWillUnmount(){
-    this.abortController.abort();
-  }
-}
-
-export default function MostrarCamara(props){
-
-
-  //Inicializando firebase
-  const firebase = useFirebaseApp();
-  const db = firebase.firestore();
+export default function MostrarCamara() {
+  const db = useFirestore();
   const user = useUser();
-  //Declarando variables necesarias para obtener la IP de la cámara
-  let posibleCamara = props.location.pathname  
-  let empiezaIp = posibleCamara.indexOf(":");
-  let terminaIp = posibleCamara.length;
-  let ip = posibleCamara.substring(empiezaIp+1,terminaIp);
-  
-  //creando el objeto camara para la sesión.
-  const [camaraSesion, setCamaraSesion] = useState([])
+  const params = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const esCompartida = location.pathname.includes("/camara/compartida/");
+  const id = params.id;
 
+  const [camara, setCamara] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState(null);
+  const [passDescifrada, setPassDescifrada] = useState("");
 
-  let collectionCamaras = db.collection('users').doc(user.uid).collection('camaras');
-  let listadoCamara = collectionCamaras.where('ip', '==', ip).get()
-  .then(snapshot => {
-    if (snapshot.empty) {
-      console.log('No se han encontrado documentos');
-      return;
+  useEffect(() => {
+    if (!user?.uid || !id) return;
+    let cancelado = false;
+    setCargando(true);
+    const ref = esCompartida
+      ? doc(colCompartidas(db, user.uid), id)
+      : doc(colCamaras(db, user.uid), id);
+    getDoc(ref)
+      .then(async (snap) => {
+        if (cancelado) return;
+        if (!snap.exists()) {
+          setError("Cámara no encontrada");
+          setCamara(null);
+          return;
+        }
+        const data = { id: snap.id, ...snap.data() };
+        setCamara(data);
+        setError(null);
+        if (data.credenciales?.passCifrado && !esCompartida) {
+          const p = await decryptSecret(data.credenciales.passCifrado);
+          if (!cancelado) setPassDescifrada(p);
+        }
+      })
+      .catch((err) => {
+        if (!cancelado) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelado) setCargando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [db, user?.uid, id, esCompartida]);
 
-    }
-    snapshot.forEach(doc => {
-     
-const nuevaCamara = snapshot.docs.map((doc) => ({
-  id: doc.id,
-  ...doc.data()
-}))
-setCamaraSesion(nuevaCamara)
+  const urlStream = camara?.ip
+    ? /^(https?|rtsp):\/\//i.test(camara.ip)
+      ? camara.ip.replace(/^rtsp:\/\//i, "http://")
+      : `http://${camara.ip}`
+    : "";
 
-    });
-    
-  })
-  .catch(err => {
-    console.log('Error al obtener los documentos. ', err);
-  });
-
-  return(
+  return (
     <div>
+      <Card>
+        <CardHeader color="primary">
+          <h4 style={{ color: "#FFF", marginTop: 0, fontWeight: 300 }}>
+            {camara?.nombre || "Cámara"}
+            {esCompartida ? " (compartida)" : ""}
+          </h4>
+        </CardHeader>
+        <CardBody>
+          {cargando && <CircularProgress size={24} />}
+          {error && (
+            <div>
+              <Alert severity="error">{error}</Alert>
+              <br />
+              <Button color="primary" onClick={() => navigate("/admin/miscamaras")}>
+                Volver a Mis Cámaras
+              </Button>
+            </div>
+          )}
+          {!cargando && !error && camara && (
+            <div>
+              <p>
+                <strong>IP/Stream:</strong> {camara.ip}
+                <br />
+                <strong>Ubicación:</strong> {camara.ubicacion || "—"}
+                <br />
+                {!esCompartida && (
+                  <>
+                    <strong>Usuario:</strong> {camara.credenciales?.usuario || "—"}
+                    <br />
+                    <strong>Contraseña:</strong>{" "}
+                    {camara.credenciales?.passCifrado
+                      ? passDescifrada
+                        ? "•••••• (cifrada en dispositivo)"
+                        : "cifrada (no legible en este dispositivo)"
+                      : "no guardada"}
+                    <br />
+                  </>
+                )}
+              </p>
 
+              {camara.geo && (
+                <Button
+                  color="info"
+                  size="sm"
+                  onClick={() =>
+                    window.open(
+                      `https://www.openstreetmap.org/?mlat=${camara.geo.lat}&mlon=${camara.geo.lng}#map=16/${camara.geo.lat}/${camara.geo.lng}`,
+                      "_blank",
+                      "noopener"
+                    )
+                  }
+                >
+                  Ver en mapa
+                </Button>
+              )}
 
+              <div style={{ marginTop: 16 }}>
+                <Iframe url={urlStream} width="100%" height="560" />
+              </div>
 
-<ol>
-            {camaraSesion.map((camara) =>
-              <li key={camara.id}>
-                <div className="camara-entry">
-                  <code className="camara">
-                Nombre: {camara.nombre} <br />
-                IP: {camara.ip}<br />
-                Ubicación: {camara.ubicacion}  <br />    
-               
-                  </code>
-                </div>
-              </li>
-            )}
-          </ol>
-<Iframe 
-url={'http://'+ip}
- width="720"
-  height="560" 
-  frameborder="0" 
-  scrolling="yes"
-  
-/>
-
-otra opcion: 
-<a rel="nofollow" href="http://185.10.80.33:8082/" target="new">
-<img id="image0" src="http://185.10.80.33:8082/cgi-bin/faststream.jpg?stream=half&fps=15&rand=COUNTER" class="img-responsive img-rounded detailimage" alt="" title="Click here to enter the camera located in Spain, region Catalonia, Sant Feliu De Guixol" />
-</a>
+              <Alert severity="info" style={{ marginTop: 16 }}>
+                El stream se intenta cargar directamente desde la cámara. Bajo HTTPS
+                el navegador puede bloquearlo (mixed content); el proxy de streams
+                seguro está pendiente según el plan (Fase backend).
+                {urlStream.startsWith("rtsp") &&
+                  " RTSP no se puede ver en el navegador directamente: usa una URL HTTP/HLS de la cámara."}
+              </Alert>
+            </div>
+          )}
+        </CardBody>
+      </Card>
     </div>
-  )
+  );
 }
-

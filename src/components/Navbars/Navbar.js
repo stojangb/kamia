@@ -1,16 +1,21 @@
 import React from "react";
 import classNames from "classnames";
 import PropTypes from "prop-types";
-// @material-ui/core components
-import { makeStyles } from "@material-ui/core/styles";
-import AppBar from "@material-ui/core/AppBar";
-import Toolbar from "@material-ui/core/Toolbar";
-import IconButton from "@material-ui/core/IconButton";
-import Hidden from "@material-ui/core/Hidden";
-// @material-ui/icons
-import Menu from "@material-ui/icons/Menu";
+// @mui/material components
+import { makeStyles } from "@mui/styles";
+import AppBar from "@mui/material/AppBar";
+import Toolbar from "@mui/material/Toolbar";
+import IconButton from "@mui/material/IconButton";
+import Hidden from "@mui/material/Hidden";
+import Badge from "@mui/material/Badge";
+import { useNavigate } from "react-router-dom";
+// @mui/icons-material
+import Menu from "@mui/icons-material/Menu";
+import NotificationsIcon from "@mui/icons-material/Notifications";
 // core components
 import Button from "components/CustomButtons/Button.js";
+import { useUser, useFirestore } from "reactfire";
+import { colNotificaciones, useColeccion } from "utils/datos.js";
 
 import styles from "assets/jss/material-dashboard-react/components/headerStyle.js";
 
@@ -18,6 +23,14 @@ const useStyles = makeStyles(styles);
 
 export default function Header(props) {
   const classes = useStyles();
+  const navigate = useNavigate();
+  const user = useUser();
+  const db = useFirestore();
+  const { docs: notificaciones } = useColeccion(
+    user?.uid ? colNotificaciones(db, user.uid) : null
+  );
+  const sinLeer = notificaciones.filter((n) => !n.leida).length;
+
   function makeBrand() {
     var name;
     props.routes.map(prop => {
@@ -41,7 +54,15 @@ export default function Header(props) {
             {makeBrand()}
           </Button>
         </div>
- 
+
+        {user?.uid && (
+          <IconButton color="inherit" onClick={() => navigate("/admin/notifications")} title="Notificaciones">
+            <Badge badgeContent={sinLeer} color="error">
+              <NotificationsIcon />
+            </Badge>
+          </IconButton>
+        )}
+
         <Hidden mdUp implementation="css">
           <IconButton
             color="inherit"
